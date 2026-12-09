@@ -44,8 +44,15 @@ def synthesize_tts(
 
     if engine == "edge":
         selected_voice = voice or "en-IN-NeerjaNeural"
-        asyncio.run(_run_edge_tts(text, selected_voice, out_path))
-        return out_path
+        try:
+            asyncio.run(_run_edge_tts(text, selected_voice, out_path))
+            return out_path
+        except Exception as exc:
+            print(f"[warn] edge-tts failed ({exc}); falling back to gTTS.")
+            from gtts import gTTS
+
+            gTTS(text=text, lang=lang).save(str(out_path))
+            return out_path
 
     if engine == "gtts":
         from gtts import gTTS
