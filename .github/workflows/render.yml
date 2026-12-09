@@ -1,0 +1,84 @@
+name: Render Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      engine:
+        description: "Render engine (python or remotion)"
+        required: true
+        default: "python"
+        type: choice
+        options:
+          - python
+          - remotion
+      config_path:
+        description: "JSON config path (for python engine)"
+        required: false
+        default: "app/sample_reel.json"
+      tts_engine:
+        description: "TTS engine (edge, gtts, gemini, none)"
+        required: false
+        default: "edge"
+      voice:
+        description: "Optional TTS voice override"
+        required: false
+        default: ""
+      output_name:
+        description: "Output filename inside output/"
+        required: false
+        default: "rendered_video.mp4"
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup Node (if remotion)
+        if: ${{ inputs.engine == 'remotion' }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: |
+          if [ "${{ inputs.engine }}" = "remotion" ]; then
+            bash env/setup_cloud.sh --with-remotion
+          else
+            bash env/setup_cloud.sh
+          fi
+
+      - name: Render Python Video
+        if: ${{ inputs.engine == 'python' }}
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          EXTRA_ARGS=""
+          if [ -n "${{ inputs.voice }}" ]; then
+            EXTRA_ARGS="--voice ${{ inputs.voice }}"
+          fi
+          python3 app/render_short.py \
+            --config "${{ inputs.config_path }}" \
+            --output "output/${{ inputs.output_name }}" \
+            --tts "${{ inputs.tts_engine }}" \
+            --threads 0 \
+            $EXTRA_ARGS
+
+      - name: Render Remotion Video
+        if: ${{ inputs.engine == 'remotion' }}
+        run: |
+          mkdir -p output
+          cd web
+          npx remotion render src/index.ts PromoVideo "../output/${{ inputs.output_name }}"
+
+      - name: Upload rendered video
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendered-video
+          path: output/${{ inputs.output_name }}

@@ -1,0 +1,37 @@
+{
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "tts_engine": "edge",
+  "voice": "en-IN-PrabhatNeural",
+  "lang": "en",
+  "scenes": [
+    {
+      "badge": "AI VIDEO STUDIO",
+      "title": "Code Se Video Kaise Banti Hai?",
+      "body": "Bina kisi mehange subscription ke, Python aur FFmpeg se studio-grade videos render karein.",
+      "narration": "Kya aap jaante hain ki bina kisi mehange subscription ke, aap sirf code likh kar studio quality videos bana sakte hain?",
+      "bg_top": "#0F172A",
+      "bg_bottom": "#1E1B4B",
+      "accent": "#38BDF8"
+    },
+    {
+      "badge": "CLOUD + MOBILE",
+      "title": "Zero Heat, Full Speed",
+      "body": "Codespaces aur Google Colab par heavy rendering chalayein, aur chhote edits seedhe phone par.",
+      "narration": "GitHub Codespaces aur Google Colab par poori rendering cloud mein hoti hai, jisse aapka phone bilkul garam nahi hota.",
+      "bg_top": "#111827",
+      "bg_bottom": "#064E3B",
+      "accent": "#34D399"
+    },
+    {
+      "badge": "READY TO CREATE",
+      "title": "Bas Idea Do, Video Ready!",
+      "body": "Script, Voiceover, aur MP4 Export — sab kuch ek command mein automated.",
+      "narration": "Bas apna topic batayein, aur ek command mein script, voiceover aur video teeno ready ho jayenge!",
+      "bg_top": "#1E1B4B",
+      "bg_bottom": "#4C1D95",
+      "accent": "#F472B6"
+    }
+  ]
+}
