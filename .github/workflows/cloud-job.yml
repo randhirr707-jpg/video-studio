@@ -44,10 +44,13 @@ jobs:
           fi
 
       - name: Configure rclone (Google Drive)
-        if: ${{ secrets.RCLONE_CONFIG_DATA != '' }}
         env:
           RCLONE_CONFIG_DATA: ${{ secrets.RCLONE_CONFIG_DATA }}
         run: |
+          if [ -z "${RCLONE_CONFIG_DATA:-}" ]; then
+            echo "[warn] RCLONE_CONFIG_DATA secret not set; skipping rclone setup."
+            exit 0
+          fi
           sudo apt-get update -qq && sudo apt-get install -y -qq rclone >/dev/null
           mkdir -p ~/.config/rclone
           echo "$RCLONE_CONFIG_DATA" | base64 -d > ~/.config/rclone/rclone.conf
@@ -61,9 +64,9 @@ jobs:
           bash -euo pipefail -c "${{ inputs.command }}"
 
       - name: Offload output/ to Google Drive
-        if: ${{ always() && secrets.RCLONE_CONFIG_DATA != '' }}
+        if: ${{ always() }}
         run: |
-          if [ -d output ] && [ -n "$(find output -type f 2>/dev/null | head -n 1)" ]; then
+          if [ -f ~/.config/rclone/rclone.conf ] && [ -d output ] && [ -n "$(find output -type f 2>/dev/null | head -n 1)" ]; then
             DEST="gdrive:VideoStudio/${{ inputs.gdrive_subfolder }}"
             rclone move output "$DEST" --delete-empty-src-dirs -P
           fi
