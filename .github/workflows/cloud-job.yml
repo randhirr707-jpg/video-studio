@@ -62,9 +62,10 @@ jobs:
       - name: Run cloud job
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CLOUD_CMD: ${{ inputs.command }}
         run: |
           mkdir -p output
-          bash -euo pipefail -c "${{ inputs.command }}"
+          bash -euo pipefail -c "$CLOUD_CMD"
 
       - name: Offload output/ to Google Drive
         if: ${{ always() }}
