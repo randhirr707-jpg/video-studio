@@ -50,6 +50,43 @@ def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
     return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
 
 
+def nvenc_is_usable() -> bool:
+    """Return True if an NVIDIA GPU is available and FFmpeg h264_nvenc works."""
+    if not shutil.which("nvidia-smi"):
+        return False
+    probe = subprocess.run(
+        [
+            "ffmpeg",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=black:s=64x64:d=0.1",
+            "-c:v",
+            "h264_nvenc",
+            "-f",
+            "null",
+            "-",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return probe.returncode == 0
+
+
+def resolve_video_encoder(mode: str = "auto") -> str:
+    """Resolve video encoder ('h264_nvenc' or 'libx264') from requested mode."""
+    if mode == "cpu":
+        return "libx264"
+    if mode == "nvenc":
+        if not nvenc_is_usable():
+            raise RuntimeError("Requested --encoder nvenc, but h264_nvenc is not available on this machine.")
+        return "h264_nvenc"
+    return "h264_nvenc" if nvenc_is_usable() else "libx264"
+
+
 def create_gradient_bg(width: int, height: int, top_hex: str, bottom_hex: str) -> Image.Image:
     """Create a vertical linear gradient background image efficiently."""
     top = hex_to_rgb(top_hex)
@@ -144,6 +181,7 @@ def build_scene_clip(
     fps: int,
     threads: int,
     preset: str,
+    encoder: str,
     out_mp4: Path,
 ) -> Path:
     """Encode a single scene PNG + optional audio into an H.264 MP4 clip."""
@@ -170,17 +208,13 @@ def build_scene_clip(
             "-shortest",
         ]
 
+    cmd += ["-vf", vf]
+    if encoder == "h264_nvenc":
+        cmd += ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "21", "-b:v", "0"]
+    else:
+        cmd += ["-c:v", "libx264", "-preset", preset, "-crf", "21", "-threads", str(threads)]
+
     cmd += [
-        "-vf",
-        vf,
-        "-c:v",
-        "libx264",
-        "-preset",
-        preset,
-        "-crf",
-        "21",
-        "-threads",
-        str(threads),
         "-pix_fmt",
         "yuv420p",
         "-movflags",
@@ -214,7 +248,10 @@ def concat_clips(clips: list[Path], out_mp4: Path) -> Path:
         "+faststart",
         str(out_mp4),
     ]
-    subprocess.run(cmd, check=True)
+    try:
+        subprocess.run(cmd, check=True)
+    finally:
+        list_file.unlink(missing_ok=True)
     return out_mp4
 
 
@@ -225,6 +262,7 @@ def render_from_config(
     voice_override: str | None = None,
     threads: int = 4,
     preset: str = "veryfast",
+    encoder_mode: str = "auto",
 ) -> Path:
     """Render full video project from JSON config."""
     cfg = json.loads(config_path.read_text(encoding="utf-8"))
@@ -237,6 +275,9 @@ def render_from_config(
     scenes = cfg.get("scenes", [])
     if not scenes:
         raise ValueError("Config must include at least one scene in 'scenes'.")
+
+    encoder = resolve_video_encoder(encoder_mode)
+    print(f"[render] Using video encoder: {encoder}")
 
     work_dir = Path(tempfile.mkdtemp(prefix="video_studio_"))
     clips: list[Path] = []
@@ -261,7 +302,7 @@ def render_from_config(
                 duration = float(scene.get("duration", 3.5))
 
             clip_path = work_dir / f"clip_{idx:02d}.mp4"
-            build_scene_clip(png_path, audio_path, duration, fps, threads, preset, clip_path)
+            build_scene_clip(png_path, audio_path, duration, fps, threads, preset, encoder, clip_path)
             clips.append(clip_path)
 
         concat_clips(clips, output_path)
@@ -278,6 +319,12 @@ def main() -> None:
     parser.add_argument("--voice", default=None, help="Override TTS voice")
     parser.add_argument("--threads", type=int, default=4, help="FFmpeg threads (4 is mobile-safe)")
     parser.add_argument("--preset", default="veryfast", help="FFmpeg x264 preset")
+    parser.add_argument(
+        "--encoder",
+        choices=["auto", "nvenc", "cpu"],
+        default="auto",
+        help="Video encoder: auto (uses h264_nvenc on GPU if available), nvenc, or cpu (libx264)",
+    )
     args = parser.parse_args()
 
     out = render_from_config(
@@ -287,6 +334,7 @@ def main() -> None:
         voice_override=args.voice,
         threads=args.threads,
         preset=args.preset,
+        encoder_mode=args.encoder,
     )
     print(f"Rendered video saved to: {out}")
 
