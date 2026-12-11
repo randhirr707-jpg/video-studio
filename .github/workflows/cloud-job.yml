@@ -1,0 +1,70 @@
+name: Cloud Job (Codespace Failover)
+
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "Shell command to run inside /workspaces/video-studio repo root"
+        required: true
+        type: string
+      gdrive_subfolder:
+        description: "Google Drive subfolder under gdrive:VideoStudio/ for output/ offload"
+        required: false
+        default: "ActionsJobs"
+      with_remotion:
+        description: "Install Node/Remotion dependencies before running"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  run-job:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup Node (optional)
+        if: ${{ inputs.with_remotion }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install cloud dependencies
+        run: |
+          if [ "${{ inputs.with_remotion }}" = "true" ]; then
+            bash env/setup_cloud.sh --with-remotion
+          else
+            bash env/setup_cloud.sh
+          fi
+
+      - name: Configure rclone (Google Drive)
+        if: ${{ secrets.RCLONE_CONFIG_DATA != '' }}
+        env:
+          RCLONE_CONFIG_DATA: ${{ secrets.RCLONE_CONFIG_DATA }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq rclone >/dev/null
+          mkdir -p ~/.config/rclone
+          echo "$RCLONE_CONFIG_DATA" | base64 -d > ~/.config/rclone/rclone.conf
+          chmod 600 ~/.config/rclone/rclone.conf
+
+      - name: Run cloud job
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          mkdir -p output
+          bash -euo pipefail -c "${{ inputs.command }}"
+
+      - name: Offload output/ to Google Drive
+        if: ${{ always() && secrets.RCLONE_CONFIG_DATA != '' }}
+        run: |
+          if [ -d output ] && [ -n "$(find output -type f 2>/dev/null | head -n 1)" ]; then
+            DEST="gdrive:VideoStudio/${{ inputs.gdrive_subfolder }}"
+            rclone move output "$DEST" --delete-empty-src-dirs -P
+          fi
+          rm -f ~/.config/rclone/rclone.conf
